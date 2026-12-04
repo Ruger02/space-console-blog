@@ -1,21 +1,27 @@
-# Install on ZimaOS: App Store > Custom Install > Import, paste this file,
-# then fill in the two values marked CHANGE ME.
+# Low Orbit Log on ZimaOS.
+# Install: ZimaOS App Store > Custom Install > Import, paste this file, then
+# fill in the values marked CHANGE ME. Step-by-step guide: see SETUP in the
+# project, or README.md.
 name: low-orbit-log
 services:
   blog:
-    image: ghcr.io/CHANGE-ME-github-name/space-console-blog:latest
+    image: ghcr.io/ruger02/space-console-blog:latest
     restart: unless-stopped
     environment:
       ADMIN_PASSWORD: "CHANGE-ME-pick-a-long-password"
-      # Optional until set up: the Client ID from Google Cloud (see SETUP).
+      # Leave empty until Google sign-in is set up.
       GOOGLE_CLIENT_ID: ""
     volumes:
-      # Posts and visitor counts live here. Updates never touch this folder.
+      # Posts, accounts, forum and scores live here. Updates never touch it.
       - /DATA/AppData/low-orbit-log:/data
     ports:
-      - "8080:8080"   # lets you open the blog at http://zimaos-address:8080 at home
+      - "8080:8080"   # the blog at http://<zimaos-address>:8080 on your home network
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
 
   tunnel:
+    # Connects the blog to loworbitlog.com through Cloudflare, with no ports
+    # opened on your router.
     image: cloudflare/cloudflared:latest
     restart: unless-stopped
     command: tunnel --no-autoupdate run
@@ -23,3 +29,15 @@ services:
       TUNNEL_TOKEN: "CHANGE-ME-token-from-cloudflare"
     depends_on:
       - blog
+
+  updater:
+    # Checks every 5 minutes for a new blog image (built by GitHub after each
+    # approved change) and swaps it in. Only touches the blog container.
+    image: nickfedor/watchtower:latest
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_POLL_INTERVAL: "300"
+      WATCHTOWER_CLEANUP: "true"
