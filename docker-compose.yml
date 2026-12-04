@@ -15,7 +15,7 @@ services:
       # Posts, accounts, forum and scores live here. Updates never touch it.
       - /DATA/AppData/low-orbit-log:/data
     ports:
-      - "8080:8080"   # the blog at http://<zimaos-address>:8080 on your home network
+      - "8787:8080"   # the blog at http://<zimaos-address>:8787 on your home network (8080 is often taken)
     labels:
       - com.centurylinklabs.watchtower.enable=true
 
