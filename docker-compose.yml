@@ -1,0 +1,25 @@
+# Install on ZimaOS: App Store > Custom Install > Import, paste this file,
+# then fill in the two values marked CHANGE ME.
+name: low-orbit-log
+services:
+  blog:
+    image: ghcr.io/CHANGE-ME-github-name/space-console-blog:latest
+    restart: unless-stopped
+    environment:
+      ADMIN_PASSWORD: "CHANGE-ME-pick-a-long-password"
+      # Optional until set up: the Client ID from Google Cloud (see SETUP).
+      GOOGLE_CLIENT_ID: ""
+    volumes:
+      # Posts and visitor counts live here. Updates never touch this folder.
+      - /DATA/AppData/low-orbit-log:/data
+    ports:
+      - "8080:8080"   # lets you open the blog at http://zimaos-address:8080 at home
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: "CHANGE-ME-token-from-cloudflare"
+    depends_on:
+      - blog

@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Transmission Desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,600;1,400&family=Silkscreen:wght@400;700&family=VT323&display=swap">
+<style>
+:root{
+  --void:#050a1f; --navy:#0c1d5e; --cobalt:#1f48d6; --sky:#4cb8ff;
+  --gold:#f4c21b; --signal:#e3261e; --flare:#ff7b1c; --cream:#f3e6c4;
+  --panel:#0a1850; --panel-hi:#172f7c; --panel-lo:#060e33;
+  --ink:var(--cream); --ink-dim:#9fabd3;
+  --f-display:"Silkscreen","Courier New",monospace;
+  --f-data:"VT323",ui-monospace,"Courier New",monospace;
+  --f-body:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--void); color:var(--ink); font:15px/1.6 var(--f-body); min-height:100vh;
+  background-image:radial-gradient(rgba(76,184,255,.06) 1px, transparent 1px); background-size:18px 18px}
+button,input,select{font:inherit; color:inherit}
+h1,h2{font-family:var(--f-display); font-weight:400; letter-spacing:.04em; margin:0}
+.wrap{max-width:1100px; margin:0 auto; padding:24px 16px 64px}
+header{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; border-bottom:2px solid var(--gold); padding-bottom:12px; margin-bottom:20px}
+header h1{font-size:20px; color:var(--gold)}
+header h1 small{display:block; font-family:var(--f-data); font-size:18px; color:var(--ink-dim); letter-spacing:0}
+.row{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+.btn{background:var(--panel-hi); border:1px solid #000; border-radius:4px; padding:8px 14px; cursor:pointer;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12), 0 2px 0 #000; font-family:var(--f-display); font-size:12px; letter-spacing:.06em; text-decoration:none; display:inline-block}
+.btn:hover{background:var(--cobalt)}
+.btn:active{transform:translateY(1px); box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+.btn.go{background:var(--gold); color:var(--void)}
+.btn.go:hover{background:#ffd84a}
+.btn.danger{background:transparent; border-color:var(--signal); color:var(--signal); box-shadow:none}
+.btn.danger:hover{background:var(--signal); color:var(--cream)}
+.btn.ghost{background:transparent; border-color:var(--ink-dim); box-shadow:none}
+.panel{background:var(--panel); border:1px solid #000; border-radius:6px; box-shadow:inset 0 1px 0 var(--panel-hi), 0 6px 20px rgba(0,0,0,.4); padding:18px}
+.msg{font-family:var(--f-data); font-size:20px; min-height:1.4em}
+.msg.err{color:var(--signal)} .msg.ok{color:var(--sky)}
+.hidden{display:none !important}
+
+/* login */
+#login{max-width:380px; margin:12vh auto 0}
+#login h1{color:var(--gold); font-size:22px; margin-bottom:6px}
+#login p{color:var(--ink-dim); margin:0 0 16px}
+label{display:block; font-family:var(--f-data); font-size:18px; color:var(--ink-dim); margin:0 0 4px}
+input[type=text],input[type=password],input[type=date],select{width:100%; background:var(--panel-lo); border:1px solid var(--navy); border-radius:4px; padding:9px 10px; outline:none}
+input:focus,select:focus,.editor:focus,textarea:focus{border-color:var(--sky); box-shadow:0 0 0 2px rgba(76,184,255,.25)}
+
+/* list */
+.stats{display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-bottom:20px}
+.stat{background:var(--panel-lo); border:1px solid var(--navy); border-radius:6px; padding:10px 14px}
+.stat b{display:block; font-family:var(--f-data); font-size:38px; line-height:1; color:var(--gold); font-weight:400}
+.stat span{font-family:var(--f-data); font-size:17px; color:var(--ink-dim)}
+.list-head{display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px; flex-wrap:wrap}
+.list-head h2{font-size:15px}
+.posts{list-style:none; margin:0; padding:0; display:grid; gap:8px}
+.post{display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:14px; align-items:center; background:var(--panel-lo); border:1px solid var(--navy); border-radius:6px; padding:10px 14px; cursor:pointer}
+.post:hover{border-color:var(--sky)}
+.post .code{font-family:var(--f-data); font-size:24px; color:var(--gold); min-width:2.4em}
+.post .t{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.post .meta{font-family:var(--f-data); font-size:17px; color:var(--ink-dim)}
+.badge{font-family:var(--f-display); font-size:10px; letter-spacing:.08em; padding:3px 8px; border-radius:3px; border:1px solid currentColor}
+.badge.published{color:var(--sky)} .badge.draft{color:var(--flare)}
+.empty{color:var(--ink-dim); text-align:center; padding:28px 12px}
+
+/* editor */
+.edit-grid{display:grid; grid-template-columns:minmax(0,1fr) 260px; gap:18px}
+.title-in{font-family:var(--f-display) !important; font-size:20px !important; padding:12px !important}
+.toolbar{display:flex; gap:4px; flex-wrap:wrap; background:var(--panel-lo); border:1px solid var(--navy); border-bottom:0; border-radius:4px 4px 0 0; padding:6px}
+.toolbar button{background:var(--panel); border:1px solid #000; border-radius:3px; min-width:34px; padding:4px 8px; cursor:pointer; font-size:13px}
+.toolbar button:hover{background:var(--cobalt)}
+.toolbar .sep{width:1px; background:var(--navy); margin:2px 4px}
+.editor,textarea.html{display:block; width:100%; min-height:420px; background:#fbf6e8; color:#14183a; border:1px solid var(--navy); border-radius:0 0 4px 4px; padding:18px 20px; outline:none; font:16px/1.7 var(--f-body); overflow:auto}
+textarea.html{background:var(--panel-lo); color:var(--ink); font-size:13px; resize:vertical}
+.editor h3{font-family:var(--f-display); font-weight:400; font-size:16px; margin:1.2em 0 .3em}
+.editor p{margin:0 0 .9em}
+.editor a{color:var(--cobalt)}
+.editor:empty::before{content:attr(data-placeholder); color:#8a8fae}
+.side{display:grid; gap:14px; align-content:start}
+.layer{display:grid; gap:6px}
+.layer label.opt{display:grid; grid-template-columns:auto 1fr; gap:8px; align-items:start; background:var(--panel-lo); border:1px solid var(--navy); border-radius:4px; padding:8px 10px; cursor:pointer; margin:0; color:var(--ink); font-family:var(--f-body); font-size:13px}
+.layer label.opt b{font-family:var(--f-display); font-weight:400; font-size:12px; display:block}
+.layer label.opt small{color:var(--ink-dim)}
+.layer input{accent-color:var(--gold); margin-top:4px}
+.layer label.opt:has(input:checked){border-color:var(--gold)}
+.switch{display:flex; gap:0; border:1px solid var(--navy); border-radius:4px; overflow:hidden}
+.switch button{flex:1; background:var(--panel-lo); border:0; padding:8px; cursor:pointer; font-family:var(--f-display); font-size:11px; letter-spacing:.06em}
+.switch button[aria-pressed=true]{background:var(--gold); color:var(--void)}
+.tabs{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:18px}
+.tabs button{background:var(--panel-lo); border:1px solid var(--navy); border-radius:4px; padding:7px 14px; cursor:pointer; font-family:var(--f-display); font-size:11px; letter-spacing:.06em}
+.tabs button[aria-pressed=true]{background:var(--gold); color:var(--void); border-color:var(--gold)}
+.mod{cursor:default; grid-template-columns:minmax(0,1fr) auto}
+.mod .txt{white-space:pre-wrap; word-break:break-word; margin-top:2px}
+.mod.off{opacity:.45}
+.mod .acts{display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end}
+.mod .btn{padding:5px 10px; font-size:10px}
+.foot{font-family:var(--f-data); font-size:17px; color:var(--ink-dim)}
+@media (max-width:760px){ .edit-grid{grid-template-columns:minmax(0,1fr)} .post{grid-template-columns:auto minmax(0,1fr)} .post .badge{grid-column:2; justify-self:start} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <section id="login" class="panel hidden">
+    <h1>Transmission Desk</h1>
+    <p>Log in to write and publish posts.</p>
+    <form id="login-form">
+      <label for="pw">Password</label>
+      <input id="pw" type="password" autocomplete="current-password" required>
+      <div class="row" style="margin-top:14px; justify-content:space-between">
+        <span class="msg err" id="login-msg"></span>
+        <button class="btn go" type="submit">Log in</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="desk" class="hidden">
+    <header>
+      <h1>Transmission Desk<small>Write, edit and publish posts</small></h1>
+      <div class="row">
+        <a class="btn ghost" href="/" target="_blank" rel="noopener">View site</a>
+        <button class="btn ghost" id="logout" type="button">Log out</button>
+      </div>
+    </header>
+
+    <nav class="tabs" id="tabs">
+      <button type="button" data-tab="list-view" aria-pressed="true">Posts</button>
+      <button type="button" data-tab="forum-view" aria-pressed="false">Forum</button>
+      <button type="button" data-tab="users-view" aria-pressed="false">Callsigns</button>
+      <button type="button" data-tab="scores-view" aria-pressed="false">Leaderboard</button>
+    </nav>
+
+    <div id="forum-view" class="hidden">
+      <div class="list-head"><h2>Latest forum messages</h2><span class="foot">Hide anything that shouldn't be there. Hidden messages can be brought back.</span></div>
+      <ul class="posts" id="forum-list"></ul>
+    </div>
+    <div id="users-view" class="hidden">
+      <div class="list-head"><h2>Callsigns</h2><span class="foot">Switching a callsign off signs it out and hides it from the leaderboard.</span></div>
+      <ul class="posts" id="users-list"></ul>
+    </div>
+    <div id="scores-view" class="hidden">
+      <div class="list-head"><h2>Leaderboard scores</h2><span class="foot">Remove any score that looks impossible.</span></div>
+      <ul class="posts" id="scores-list"></ul>
+    </div>
+
+    <div id="list-view">
+      <div class="stats">
+        <div class="stat"><b id="st-today">0</b><span>visitors today</span></div>
+        <div class="stat"><b id="st-30">0</b><span>visitor-days, last 30 days</span></div>
+        <div class="stat"><b id="st-pub">0</b><span>published posts</span></div>
+        <div class="stat"><b id="st-draft">0</b><span>drafts</span></div>
+      </div>
+      <div class="list-head">
+        <h2>Posts</h2>
+        <button class="btn go" id="new-post" type="button">+ New post</button>
+      </div>
+      <ul class="posts" id="posts"></ul>
+      <p class="foot" id="list-note"></p>
+    </div>
+
+    <div id="edit-view" class="hidden">
+      <div class="list-head">
+        <button class="btn ghost" id="back" type="button">← All posts</button>
+        <span class="msg" id="edit-msg"></span>
+      </div>
+      <div class="edit-grid">
+        <div>
+          <label for="title">Title</label>
+          <input id="title" class="title-in" type="text" maxlength="200" placeholder="Name this transmission">
+          <div style="height:14px"></div>
+          <label>Post</label>
+          <div class="toolbar" id="toolbar">
+            <button type="button" data-cmd="bold" title="Bold"><b>B</b></button>
+            <button type="button" data-cmd="italic" title="Italic"><i>I</i></button>
+            <span class="sep"></span>
+            <button type="button" data-block="h3" title="Heading">Heading</button>
+            <button type="button" data-block="p" title="Normal text">Text</button>
+            <button type="button" data-cmd="insertUnorderedList" title="Bullet list">• List</button>
+            <button type="button" data-cmd="insertOrderedList" title="Numbered list">1. List</button>
+            <button type="button" data-block="blockquote" title="Quote">“ Quote</button>
+            <span class="sep"></span>
+            <button type="button" id="link-btn" title="Add a link">Link</button>
+            <button type="button" data-cmd="removeFormat" title="Clear formatting">Clear</button>
+            <span class="sep"></span>
+            <button type="button" id="html-btn" title="See or edit the raw HTML">HTML</button>
+          </div>
+          <div class="editor" id="editor" contenteditable="true" data-placeholder="Start writing. Paste is fine too."></div>
+          <textarea class="html hidden" id="html" spellcheck="false"></textarea>
+          <p class="foot" id="wordcount"></p>
+        </div>
+        <div class="side">
+          <div>
+            <label>Status</label>
+            <div class="switch" id="status">
+              <button type="button" data-v="draft" aria-pressed="true">Draft</button>
+              <button type="button" data-v="published" aria-pressed="false">Published</button>
+            </div>
+          </div>
+          <div>
+            <label for="date">Date</label>
+            <input id="date" type="date">
+          </div>
+          <div>
+            <label>Layer</label>
+            <div class="layer" id="layer"></div>
+          </div>
+          <button class="btn go" id="save" type="button">Save</button>
+          <button class="btn danger hidden" id="delete" type="button">Delete post</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const STRATA = [
+  { id:'sky',    name:'Stratos',   blurb:'Big ideas and essays. Things far off.' },
+  { id:'canopy', name:'Canopy',    blurb:'Projects growing. Work in progress.' },
+  { id:'shore',  name:'Shoreline', blurb:'Short notes and things that wash up.' },
+  { id:'deep',   name:'Abyss',     blurb:'Deep dives and long reads.' },
+];
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+async function call(path, opts = {}) {
+  const res = await fetch('/api/' + path, { ...opts, headers: { 'Content-Type':'application/json', 'X-Requested-With':'admin', ...(opts.headers || {}) } });
+  let data = {}; try { data = await res.json(); } catch (e) {}
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong.'), { status: res.status });
+  return data;
+}
+let posts = [], current = null, dirty = false, htmlMode = false;
+
+/* ---------- login ---------- */
+async function boot() {
+  const me = await call('me').catch(() => ({ admin:false }));
+  if (me.admin) return showDesk();
+  $('#login').classList.remove('hidden');
+  if (me.passwordSet === false) $('#login-msg').textContent = 'No admin password is set on the server yet.';
+  $('#pw').focus();
+}
+$('#login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('#login-msg').textContent = '';
+  try { await call('login', { method:'POST', body: JSON.stringify({ password: $('#pw').value }) }); $('#login').classList.add('hidden'); showDesk(); }
+  catch (err) { $('#login-msg').textContent = err.message; }
+});
+$('#logout').addEventListener('click', async () => { await call('logout', { method:'POST' }).catch(() => {}); location.reload(); });
+
+/* ---------- list ---------- */
+async function showDesk() {
+  $('#desk').classList.remove('hidden');
+  await loadList();
+}
+async function loadList() {
+  try { posts = await call('posts'); } catch (e) { if (e.status === 401) return location.reload(); throw e; }
+  const ul = $('#posts');
+  ul.innerHTML = '';
+  if (!posts.length) ul.innerHTML = '<li class="empty">No posts yet. Until you publish one, the site shows the placeholder posts.</li>';
+  for (const p of posts) {
+    const s = STRATA.find((x) => x.id === p.stratum);
+    const li = document.createElement('li');
+    li.className = 'post'; li.tabIndex = 0;
+    li.innerHTML = `<span class="code">${esc(p.code)}</span><span><div class="t">${esc(p.title)}</div><div class="meta">${esc(s ? s.name : p.stratum)} · ${esc(p.date)} · ${p.words} words · ${p.mins} min</div></span><span class="badge ${p.status}">${p.status === 'published' ? 'Live' : 'Draft'}</span>`;
+    li.addEventListener('click', () => openEditor(p));
+    li.addEventListener('keydown', (e) => { if (e.key === 'Enter') openEditor(p); });
+    ul.appendChild(li);
+  }
+  const pub = posts.filter((p) => p.status === 'published').length;
+  $('#st-pub').textContent = pub;
+  $('#st-draft').textContent = posts.length - pub;
+  $('#list-note').textContent = pub ? '' : 'Nothing is published yet, so visitors still see the placeholder posts.';
+  call('stats?days=30').then((s) => {
+    $('#st-today').textContent = s.today;
+    $('#st-30').textContent = s.days.reduce((a, d) => a + d.visitors, 0);
+  }).catch(() => {});
+}
+$('#new-post').addEventListener('click', () => openEditor(null));
+
+/* ---------- editor ---------- */
+const layerBox = $('#layer');
+layerBox.innerHTML = STRATA.map((s) => `<label class="opt"><input type="radio" name="layer" value="${s.id}"><span><b>${s.name}</b><small>${s.blurb}</small></span></label>`).join('');
+layerBox.addEventListener('change', () => { dirty = true; });
+
+function setStatus(v) { for (const b of $('#status').children) b.setAttribute('aria-pressed', String(b.dataset.v === v)); }
+const getStatus = () => [...$('#status').children].find((b) => b.getAttribute('aria-pressed') === 'true').dataset.v;
+$('#status').addEventListener('click', (e) => { if (e.target.dataset.v) { setStatus(e.target.dataset.v); dirty = true; } });
+
+function openEditor(p) {
+  current = p;
+  $('#title').value = p ? p.title : '';
+  $('#date').value = p ? p.date : new Date().toISOString().slice(0, 10);
+  $('#editor').innerHTML = p ? p.body : '';
+  setHtmlMode(false);
+  setStatus(p ? p.status : 'draft');
+  const pick = layerBox.querySelector(`input[value="${p ? p.stratum : 'shore'}"]`); if (pick) pick.checked = true;
+  $('#delete').classList.toggle('hidden', !p);
+  $('#edit-msg').textContent = ''; $('#edit-msg').className = 'msg';
+  $('#list-view').classList.add('hidden'); $('#edit-view').classList.remove('hidden');
+  dirty = false; updateCount();
+  window.scrollTo(0, 0);
+  if (!p) $('#title').focus();
+}
+function closeEditor() {
+  if (dirty && !confirm('You have unsaved changes. Leave anyway?')) return;
+  dirty = false;
+  $('#edit-view').classList.add('hidden'); $('#list-view').classList.remove('hidden');
+  loadList();
+}
+$('#back').addEventListener('click', closeEditor);
+window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+function bodyHtml() { return htmlMode ? $('#html').value : cleanHtml($('#editor').innerHTML); }
+function cleanHtml(h) {
+  // Tidy what browsers produce: stray divs become paragraphs, empty paragraphs go.
+  const d = document.createElement('div'); d.innerHTML = h;
+  for (const div of d.querySelectorAll('div')) { const p = document.createElement('p'); p.innerHTML = div.innerHTML; div.replaceWith(p); }
+  for (const el of d.querySelectorAll('[style]')) el.removeAttribute('style');
+  for (const el of d.querySelectorAll('span')) if (!el.attributes.length) el.replaceWith(...el.childNodes);
+  for (const p of d.querySelectorAll('p')) if (!p.textContent.trim() && !p.querySelector('img')) p.remove();
+  // Loose text at the top level gets wrapped in a paragraph.
+  for (const n of [...d.childNodes]) if (n.nodeType === 3 && n.textContent.trim()) { const p = document.createElement('p'); n.replaceWith(p); p.appendChild(n); }
+  return d.innerHTML.trim();
+}
+function setHtmlMode(on) {
+  if (on === htmlMode) return;
+  if (on) $('#html').value = cleanHtml($('#editor').innerHTML).replace(/(<\/(p|h3|ul|ol|blockquote)>)/g, '$1\n');
+  else $('#editor').innerHTML = $('#html').value;
+  htmlMode = on;
+  $('#editor').classList.toggle('hidden', on); $('#html').classList.toggle('hidden', !on);
+  $('#html-btn').style.background = on ? 'var(--gold)' : ''; $('#html-btn').style.color = on ? 'var(--void)' : '';
+}
+$('#html-btn').addEventListener('click', () => setHtmlMode(!htmlMode));
+function updateCount() {
+  const words = bodyHtml().replace(/<[^>]*>/g, ' ').split(/\s+/).filter(Boolean).length;
+  $('#wordcount').textContent = `${words} words · about ${Math.max(1, Math.round(words / 220))} min read`;
+}
+for (const el of [$('#editor'), $('#html'), $('#title'), $('#date')]) el.addEventListener('input', () => { dirty = true; updateCount(); });
+
+$('#toolbar').addEventListener('mousedown', (e) => { if (e.target.closest('button') && !htmlMode) e.preventDefault(); });
+$('#toolbar').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b || htmlMode && b.id !== 'html-btn') return;
+  if (b.dataset.cmd) document.execCommand(b.dataset.cmd);
+  if (b.dataset.block) document.execCommand('formatBlock', false, b.dataset.block);
+  if (b.dataset.cmd || b.dataset.block) { dirty = true; updateCount(); }
+});
+$('#link-btn').addEventListener('click', () => {
+  if (htmlMode) return;
+  const url = prompt('Link address (https://...)');
+  if (url && /^(https?:|mailto:|\/|#)/i.test(url.trim())) { document.execCommand('createLink', false, url.trim()); dirty = true; }
+});
+$('#editor').addEventListener('paste', (e) => {
+  // Paste as plain paragraphs so text from other sites doesn't bring its styling.
+  const text = e.clipboardData.getData('text/plain'); if (!text) return;
+  e.preventDefault();
+  const html = text.split(/\n{2,}/).map((para) => '<p>' + esc(para).replace(/\n/g, '<br>') + '</p>').join('');
+  document.execCommand('insertHTML', false, html);
+});
+
+$('#save').addEventListener('click', save);
+document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 's' && !$('#edit-view').classList.contains('hidden')) { e.preventDefault(); save(); } });
+async function save() {
+  const layer = layerBox.querySelector('input:checked');
+  const data = { title: $('#title').value, date: $('#date').value, body: bodyHtml(), status: getStatus(), stratum: layer && layer.value };
+  const msg = $('#edit-msg');
+  try {
+    const saved = current ? await call('posts/' + current.id, { method:'PUT', body: JSON.stringify(data) })
+                          : await call('posts', { method:'POST', body: JSON.stringify(data) });
+    current = saved; dirty = false;
+    $('#delete').classList.remove('hidden');
+    msg.className = 'msg ok';
+    msg.textContent = saved.status === 'published' ? `Saved. ${saved.code} is live on the site.` : `Saved as a draft (${saved.code}). Not on the site yet.`;
+  } catch (err) { msg.className = 'msg err'; msg.textContent = err.message; }
+}
+$('#delete').addEventListener('click', async () => {
+  if (!current || !confirm(`Delete "${current.title}"? This can't be undone.`)) return;
+  try { await call('posts/' + current.id, { method:'DELETE' }); dirty = false; closeEditor(); }
+  catch (err) { $('#edit-msg').className = 'msg err'; $('#edit-msg').textContent = err.message; }
+});
+
+/* ---------- moderation tabs ---------- */
+const VIEWS = ['list-view', 'forum-view', 'users-view', 'scores-view'];
+$('#tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-tab]'); if (!b) return;
+  if (dirty && !confirm('You have unsaved changes. Leave anyway?')) return;
+  dirty = false;
+  for (const x of $('#tabs').children) x.setAttribute('aria-pressed', String(x === b));
+  for (const v of [...VIEWS, 'edit-view']) $('#' + v).classList.toggle('hidden', v !== b.dataset.tab);
+  ({ 'list-view': loadList, 'forum-view': loadForum, 'users-view': loadUsers, 'scores-view': loadScores })[b.dataset.tab]();
+});
+const when = (ms) => new Date(ms).toLocaleString([], { dateStyle:'medium', timeStyle:'short' });
+const BOARD_NAMES = { signals:'Signals', workbench:'Workbench', driftwood:'Driftwood', deepend:'Deep End' };
+const GAME_NAMES = { astronaut:'Astronaut maze', ship:'Ship run', whale:'Whale dive' };
+function rows(ul, items, empty, render) {
+  ul.innerHTML = items.length ? '' : `<li class="empty">${empty}</li>`;
+  for (const it of items) { const li = document.createElement('li'); li.className = 'post mod'; render(li, it); ul.appendChild(li); }
+}
+async function loadForum() {
+  const list = await call('admin/forum');
+  rows($('#forum-list'), list, 'No forum messages yet.', (li, m) => {
+    const off = m.hidden || m.thread_hidden;
+    li.classList.toggle('off', !!off);
+    li.innerHTML = `<span><div class="meta">${esc(m.callsign)} · ${esc(BOARD_NAMES[m.board] || m.board)} · “${esc(m.title)}” · ${when(m.created_at)}${m.opener ? ' · started the thread' : ''}${off ? ' · HIDDEN' : ''}</div><div class="txt">${esc(m.text)}</div></span>
+      <span class="acts"></span>`;
+    const acts = li.querySelector('.acts');
+    const btn = (label, fn, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + cls; b.textContent = label; b.onclick = async () => { await fn(); loadForum(); }; acts.appendChild(b); };
+    btn(m.hidden ? 'Unhide message' : 'Hide message', () => call('admin/messages/' + m.id, { method:'POST', body: JSON.stringify({ hidden: !m.hidden }) }), m.hidden ? '' : 'danger');
+    if (m.opener) btn(m.thread_hidden ? 'Unhide thread' : 'Hide whole thread', () => call('admin/threads/' + m.thread_id, { method:'POST', body: JSON.stringify({ hidden: !m.thread_hidden }) }), m.thread_hidden ? '' : 'danger');
+  });
+}
+async function loadUsers() {
+  const list = await call('admin/users');
+  rows($('#users-list'), list, 'Nobody has made a callsign yet.', (li, u) => {
+    li.classList.toggle('off', !!u.banned);
+    li.innerHTML = `<span><div class="t">${esc(u.callsign)}${u.banned ? ' · SWITCHED OFF' : ''}</div><div class="meta">joined ${when(u.created_at)} · ${u.messages} messages${u.best != null ? ' · best score ' + u.best : ''}</div></span><span class="acts"></span>`;
+    const acts = li.querySelector('.acts');
+    const btn = (label, fn, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + cls; b.textContent = label; b.onclick = async () => { const r = await fn(); if (r !== false) loadUsers(); }; acts.appendChild(b); };
+    btn('New password', async () => {
+      const pw = prompt(`New password for ${u.callsign} (8+ characters). Tell them yourself; it isn't sent anywhere.`);
+      if (!pw) return false;
+      try { await call('admin/users/' + u.id, { method:'POST', body: JSON.stringify({ password: pw }) }); alert('Password changed.'); } catch (e) { alert(e.message); }
+    });
+    btn(u.banned ? 'Switch back on' : 'Switch off', () => call('admin/users/' + u.id, { method:'POST', body: JSON.stringify({ banned: !u.banned }) }), u.banned ? '' : 'danger');
+    btn('Hide all their posts', async () => { if (!confirm(`Hide every forum message by ${u.callsign}?`)) return false; await call('admin/users/' + u.id, { method:'POST', body: JSON.stringify({ hideAll: true }) }); }, 'danger');
+  });
+}
+async function loadScores() {
+  const list = await call('admin/scores');
+  rows($('#scores-list'), list, 'No scores yet.', (li, s) => {
+    li.innerHTML = `<span><div class="t">${s.score} · ${esc(s.callsign)}</div><div class="meta">${esc(GAME_NAMES[s.game] || s.game)} · ${when(s.created_at)}</div></span><span class="acts"></span>`;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn danger'; b.textContent = 'Remove';
+    b.onclick = async () => { if (!confirm('Remove this score?')) return; await call('admin/scores/' + s.id, { method:'DELETE' }); loadScores(); };
+    li.querySelector('.acts').appendChild(b);
+  });
+}
+
+boot();
+</script>
+</body>
+</html>
