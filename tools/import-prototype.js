@@ -75,6 +75,11 @@ const patches = [
     find: "  } else {\n    sctx.strokeStyle = cssVar('--hot'); sctx.globalAlpha = .55;",
     replace: "  } else if (state.scope === 'visitors' && window.__LIVE__ && window.__LIVE__.drawVisitors(sctx, w, h, top, bot, dpr, cssVar, state.mode)){\n  } else {\n    sctx.strokeStyle = cssVar('--hot'); sctx.globalAlpha = .55;",
   },
+  {
+    name: 'branding: no "placeholder name" note under the Low Orbit Log logo',
+    find: '<small>Blog name is a placeholder · prototype v0.1</small>',
+    replace: '<small>loworbitlog.com</small>',
+  },
 ];
 
 for (const p of patches) {

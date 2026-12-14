@@ -1,4 +1,4 @@
-// Space Console Blog server.
+// Low Orbit Log server.
 // Serves the console (site/), a private admin page for writing posts (admin/),
 // and a small JSON API. Everything that must survive updates (posts, visitor
 // counts, the login secret) lives in DATA_DIR, which is a Docker volume.
@@ -548,7 +548,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Space Console Blog on port ${PORT}. Data in ${DATA_DIR}.`);
+  console.log(`Low Orbit Log on port ${PORT}. Data in ${DATA_DIR}.`);
   if (!ADMIN_PASSWORD) console.warn('ADMIN_PASSWORD is not set, so the admin page is locked.');
 });
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { server.close(); db.close(); process.exit(0); });
