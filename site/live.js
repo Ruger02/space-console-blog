@@ -30,6 +30,9 @@
     .live-board li.me{color:var(--line)}
     .live-board li span{float:right; margin-left:16px}
     .live-board .dim{display:block; margin-top:6px}
+    /* forum: keep the line breaks people type, and wrap very long words */
+    .ow-msg p{white-space:pre-line; overflow-wrap:anywhere}
+    .ow-log-h h2, .ow-thread .t{overflow-wrap:anywhere}
   `;
   document.head ? document.head.appendChild(css) : document.documentElement.appendChild(css);
 
@@ -94,9 +97,14 @@
     } catch (e) { /* keep what we have */ }
     loading = false;
   }
+  // The forum radar asks for the threads every frame, so this only fetches
+  // when needed: once at first, then every 30 s while the forum is open.
+  // A failed first load is retried every 5 s, not every frame.
+  let firstQueued = false;
   L.threads = () => {
-    if (!loaded && !loading) { ready.then(() => refresh(true)); }
-    else if (Date.now() - lastFetch > 30e3 && document.body.classList.contains('offworld')) refresh(false);
+    if (!loaded) {
+      if (!firstQueued && !loading && Date.now() - lastFetch > 5e3) { firstQueued = true; ready.then(() => refresh(true)).finally(() => { firstQueued = false; }); }
+    } else if (!loading && Date.now() - lastFetch > 30e3 && document.body.classList.contains('offworld')) refresh(false);
     return forum;
   };
 
@@ -207,20 +215,27 @@
 
   // ---------- visitors on the scope ----------
   let stats = null;
-  const loadStats = () => api('stats?days=30').then((s) => { stats = s; }).catch(() => {});
+  // Called when the blue cable is patched into VISITORS, and again when fresh
+  // numbers arrive (so a slow first load doesn't leave the "no feed" labels up).
+  function scopeLabels() {
+    const q = (s) => document.querySelector(s);
+    if (!q('.scope-jacks .jack-cell[data-src="visitors"].live')) return;
+    if (!stats) { const m = q('#nofeed-msg'); if (m) m.textContent = 'Tuning in to the visitor feed…'; return; }
+    q('#nofeed').hidden = true;
+    q('#scope-src').textContent = 'VISITORS · LAST 30 DAYS';
+    q('#scope-note').textContent = stats.today + ' TODAY';
+  }
+  const loadStats = () => api('stats?days=30').then((s) => { stats = s; scopeLabels(); }).catch(() => {});
   loadStats(); setInterval(loadStats, 5 * 60e3);
   document.addEventListener('DOMContentLoaded', () => {
     const cap = document.querySelector('.jack-cell[data-src="visitors"] small');
     if (cap) cap.textContent = 'last 30 days';
   });
-  L.scopeLabels = ($) => {
-    if (!stats) return;
-    $('#nofeed').hidden = true;
-    $('#scope-src').textContent = 'VISITORS · LAST 30 DAYS';
-    $('#scope-note').textContent = stats.today + ' TODAY';
-  };
-  L.drawVisitors = (c, w, h, top, bot, dpr, cssVar, mode) => {
+  L.scopeLabels = scopeLabels;
+  L.drawVisitors = (c, w, h, top0, bot, dpr, cssVar, mode) => {
     if (!stats) return false;
+    // Leave room under the SRC label for the PEAK line, so the two never overlap.
+    const top = top0 + 14 * dpr;
     const days = stats.days, n = days.length, max = Math.max(4, ...days.map((d) => d.visitors));
     const col = cssVar('--line'), gap = 2 * dpr, bw = w / n;
     days.forEach((d, i) => {
@@ -233,7 +248,7 @@
     });
     c.globalAlpha = 1;
     c.fillStyle = cssVar('--ink-dim'); c.font = `${12 * dpr}px VT323, monospace`;
-    c.fillText('PEAK ' + Math.max(...days.map((d) => d.visitors)), 6 * dpr, top - 4 * dpr);
+    c.fillText('PEAK ' + Math.max(...days.map((d) => d.visitors)) + ' A DAY', 8 * dpr, top0 + 8 * dpr);
     return true;
   };
 })();
