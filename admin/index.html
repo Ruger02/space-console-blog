@@ -246,6 +246,8 @@ async function call(path, opts = {}) {
   return data;
 }
 let posts = [], current = null, dirty = false, htmlMode = false;
+// Today's date where the admin is (toISOString would give tomorrow's date on US evenings).
+const localDate = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 
 /* ---------- login ---------- */
 async function boot() {
@@ -305,7 +307,7 @@ $('#status').addEventListener('click', (e) => { if (e.target.dataset.v) { setSta
 function openEditor(p) {
   current = p;
   $('#title').value = p ? p.title : '';
-  $('#date').value = p ? p.date : new Date().toISOString().slice(0, 10);
+  $('#date').value = p ? p.date : localDate();
   $('#editor').innerHTML = p ? p.body : '';
   setHtmlMode(false);
   setStatus(p ? p.status : 'draft');
@@ -353,6 +355,7 @@ function updateCount() {
 }
 for (const el of [$('#editor'), $('#html'), $('#title'), $('#date')]) el.addEventListener('input', () => { dirty = true; updateCount(); });
 
+try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) {}
 $('#toolbar').addEventListener('mousedown', (e) => { if (e.target.closest('button') && !htmlMode) e.preventDefault(); });
 $('#toolbar').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || htmlMode && b.id !== 'html-btn') return;
@@ -402,7 +405,8 @@ $('#tabs').addEventListener('click', (e) => {
   dirty = false;
   for (const x of $('#tabs').children) x.setAttribute('aria-pressed', String(x === b));
   for (const v of [...VIEWS, 'edit-view']) $('#' + v).classList.toggle('hidden', v !== b.dataset.tab);
-  ({ 'list-view': loadList, 'forum-view': loadForum, 'users-view': loadUsers, 'scores-view': loadScores, 'graham-view': loadGraham })[b.dataset.tab]();
+  Promise.resolve(({ 'list-view': loadList, 'forum-view': loadForum, 'users-view': loadUsers, 'scores-view': loadScores, 'graham-view': loadGraham })[b.dataset.tab]())
+    .catch((err) => { if (err.status === 401) location.reload(); else alert(err.message); });
 });
 const when = (ms) => new Date(ms).toLocaleString([], { dateStyle:'medium', timeStyle:'short' });
 const BOARD_NAMES = { signals:'Signals', workbench:'Workbench', driftwood:'Driftwood', deepend:'Deep End' };
@@ -428,7 +432,7 @@ async function loadUsers() {
   const list = await call('admin/users');
   rows($('#users-list'), list, 'Nobody has made a callsign yet.', (li, u) => {
     li.classList.toggle('off', !!u.banned);
-    li.innerHTML = `<span><div class="t">${esc(u.callsign)}${u.banned ? ' · SWITCHED OFF' : ''}</div><div class="meta">joined ${when(u.created_at)} · ${u.messages} messages${u.best != null ? ' · best score ' + u.best : ''}</div></span><span class="acts"></span>`;
+    li.innerHTML = `<span><div class="t">${esc(u.callsign)}${u.banned ? ' · SWITCHED OFF' : ''}</div><div class="meta">joined ${when(u.created_at)}${u.google ? ' · signs in with Google' : ''} · ${u.messages} forum messages${u.best != null ? ' · best score ' + u.best : ''}</div></span><span class="acts"></span>`;
     const acts = li.querySelector('.acts');
     const btn = (label, fn, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + cls; b.textContent = label; b.onclick = async () => { const r = await fn(); if (r !== false) loadUsers(); }; acts.appendChild(b); };
     btn('New password', async () => {
@@ -437,7 +441,7 @@ async function loadUsers() {
       try { await call('admin/users/' + u.id, { method:'POST', body: JSON.stringify({ password: pw }) }); alert('Password changed.'); } catch (e) { alert(e.message); }
     });
     btn(u.banned ? 'Switch back on' : 'Switch off', () => call('admin/users/' + u.id, { method:'POST', body: JSON.stringify({ banned: !u.banned }) }), u.banned ? '' : 'danger');
-    btn('Hide all their posts', async () => { if (!confirm(`Hide every forum message by ${u.callsign}?`)) return false; await call('admin/users/' + u.id, { method:'POST', body: JSON.stringify({ hideAll: true }) }); }, 'danger');
+    btn('Hide their forum messages', async () => { if (!confirm(`Hide every forum message by ${u.callsign}?`)) return false; await call('admin/users/' + u.id, { method:'POST', body: JSON.stringify({ hideAll: true }) }); }, 'danger');
   });
 }
 async function loadScores() {
