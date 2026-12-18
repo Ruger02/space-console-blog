@@ -2,6 +2,8 @@
 // Serves the console (site/), a private admin page for writing posts (admin/),
 // and a small JSON API. Everything that must survive updates (posts, visitor
 // counts, the login secret) lives in DATA_DIR, which is a Docker volume.
+// Da Graham (the photo feed at /graham/) lives in graham.js; its photos and
+// videos go to MEDIA_DIR, which can be a separate volume on a bigger drive.
 // No npm packages: Node's built-in http, crypto, zlib and sqlite only.
 'use strict';
 const http = require('node:http');
@@ -18,6 +20,8 @@ const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
 const GOOGLE_CERTS_URL = process.env.GOOGLE_CERTS_URL || 'https://www.googleapis.com/oauth2/v3/certs';
 const SITE_DIR = path.join(__dirname, 'site');
 const ADMIN_DIR = path.join(__dirname, 'admin');
+const APP_DIR = path.join(__dirname, 'graham');
+const MEDIA_DIR = process.env.MEDIA_DIR || path.join(DATA_DIR, 'media');
 
 const STRATA = {
   sky: { letter: 'S', name: 'Stratos' },
@@ -217,6 +221,7 @@ function readBody(req, limit = 2e6) {
   });
 }
 const today = () => new Date().toISOString().slice(0, 10);
+const G = require('./graham.js')({ db, mediaDir: MEDIA_DIR, json, readBody, send, currentUser, isAdmin, limited });
 
 // The console page with the live posts baked in, so it renders exactly like
 // the prototype with no extra loading step. Rebuilt whenever posts change.
@@ -233,7 +238,7 @@ function consolePage() {
   return pageCache;
 }
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json' };
 function serveFile(req, res, dir, rel) {
   const file = path.normalize(path.join(dir, rel));
   if (!file.startsWith(dir + path.sep)) return send(req, res, 404, 'Not found', 'text/plain');
@@ -283,6 +288,7 @@ async function api(req, res, url) {
   if (route === 'posts' && m === 'GET' && !isAdmin(req)) return json(req, res, 200, publishedPosts());
 
   if (route.startsWith('account') || route.startsWith('forum') || route.startsWith('scores')) return live(req, res, route, m, url);
+  if (route.startsWith('graham/')) return G.api(req, res, route.slice('graham/'.length), m, url);
 
   if (route === 'login' && m === 'POST') {
     const ip = clientIp(req), f = failedLogins.get(ip);
@@ -340,6 +346,7 @@ async function api(req, res, url) {
     }
   }
   // ---- moderation ----
+  if (route === 'admin/graham' || route.startsWith('admin/graham/')) return G.adminApi(req, res, route, m);
   if (route === 'admin/users' && m === 'GET') {
     const rows = db.prepare(`SELECT u.id, u.callsign, u.banned, u.created_at, (u.google_sub IS NOT NULL) AS google,
       (SELECT COUNT(*) FROM messages WHERE user_id = u.id) AS messages,
@@ -448,8 +455,11 @@ async function live(req, res, route, m, url) {
     if (!GOOGLE_CLIENT_ID) return json(req, res, 503, { error: 'Google sign-in is not set up yet.' });
     if (limited('google:' + ip, 20, 10 * 60e3)) return json(req, res, 429, { error: 'Too many tries. Wait a few minutes.' });
     const b = await readBody(req, 2e4).catch(() => ({}));
-    const claims = await verifyGoogle(b.credential).catch(() => null);
+    // The Da Graham app signs in by redirect and parks the Google token in a cookie while the person picks a callsign.
+    const fromCookie = !b.credential && cookies(req).gpend;
+    const claims = await verifyGoogle(b.credential || cookies(req).gpend).catch(() => null);
     if (!claims) return json(req, res, 401, { error: 'Google sign-in failed. Try again.' });
+    const done = (u) => ({ 'Set-Cookie': fromCookie ? [acctCookie(req, makeUserSession(u), 90 * 86400), 'gpend=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'] : acctCookie(req, makeUserSession(u), 90 * 86400) });
     let u = db.prepare('SELECT * FROM users WHERE google_sub = ?').get(claims.sub);
     if (!u) {
       // First time with this Google account: they choose a callsign, which is all anyone else sees.
@@ -462,7 +472,7 @@ async function live(req, res, route, m, url) {
       u = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(r.lastInsertRowid));
     }
     if (u.banned) return json(req, res, 403, { error: 'This callsign has been switched off.' });
-    return json(req, res, 200, { user: { callsign: u.callsign } }, { 'Set-Cookie': acctCookie(req, makeUserSession(u), 90 * 86400) });
+    return json(req, res, 200, { user: { callsign: u.callsign } }, done(u));
   }
 
   if ((route === 'account/signup' || route === 'account/login') && m === 'POST') {
@@ -526,16 +536,48 @@ async function live(req, res, route, m, url) {
   return json(req, res, 404, { error: 'Unknown request.' });
 }
 
+// Google's sign-in button in redirect mode (used by the installed Da Graham app,
+// where pop-ups don't work) posts the token here as a normal form.
+async function googleRedirect(req, res) {
+  const back = (where, cookie) => { res.writeHead(303, { Location: '/graham/' + where, ...(cookie ? { 'Set-Cookie': cookie } : {}) }); res.end(); };
+  if (!GOOGLE_CLIENT_ID) return back('#signin-error=' + encodeURIComponent('Google sign-in is not set up yet.'));
+  if (limited('google:' + clientIp(req), 20, 10 * 60e3)) return back('#signin-error=' + encodeURIComponent('Too many tries. Wait a few minutes.'));
+  const raw = await new Promise((resolve) => { let s = ''; req.on('data', (c) => { s += c; if (s.length > 2e4) req.destroy(); }); req.on('end', () => resolve(s)); req.on('error', () => resolve('')); });
+  const form = new URLSearchParams(raw);
+  const csrf = cookies(req).g_csrf_token;
+  if (csrf && csrf !== form.get('g_csrf_token')) return back('#signin-error=' + encodeURIComponent('Google sign-in failed. Try again.'));
+  const credential = form.get('credential') || '';
+  const claims = await verifyGoogle(credential).catch(() => null);
+  if (!claims) return back('#signin-error=' + encodeURIComponent('Google sign-in failed. Try again.'));
+  const u = db.prepare('SELECT * FROM users WHERE google_sub = ?').get(claims.sub);
+  if (u && u.banned) return back('#signin-error=' + encodeURIComponent('This callsign has been switched off.'));
+  if (u) return back('', acctCookie(req, makeUserSession(u), 90 * 86400));
+  const secure = (req.headers['x-forwarded-proto'] === 'https' || req.headers['cf-visitor']) ? '; Secure' : '';
+  return back('#callsign', `gpend=${credential}; HttpOnly; SameSite=Lax; Path=/; Max-Age=900${secure}`);
+}
+
 // ---------- routes ----------
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://local');
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    if (url.pathname === '/graham/google' && req.method === 'POST') return await googleRedirect(req, res);
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(req, res, 405, 'Method not allowed', 'text/plain');
     if (url.pathname === '/' || url.pathname === '/index.html') {
       return send(req, res, 200, consolePage(), 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache' });
     }
     if (url.pathname === '/admin') { res.writeHead(301, { Location: '/admin/' }); return res.end(); }
+    if (url.pathname === '/graham') { res.writeHead(301, { Location: '/graham/' }); return res.end(); }
+    if (url.pathname.startsWith('/graham/')) {
+      const rel = url.pathname.slice('/graham/'.length);
+      // The app shell and its worker must never be stale, or updates won't reach installed phones.
+      if (!rel || rel === 'index.html' || rel === 'sw.js') {
+        return fs.readFile(path.join(APP_DIR, rel || 'index.html'), (err, buf) => err ? send(req, res, 404, 'Not found', 'text/plain')
+          : send(req, res, 200, buf, TYPES[path.extname(rel || 'index.html')], { 'Cache-Control': 'no-cache' }));
+      }
+      return serveFile(req, res, APP_DIR, decodeURIComponent(rel));
+    }
+    if (url.pathname.startsWith('/media/')) return G.serveMedia(req, res, url.pathname.slice('/media/'.length));
     if (url.pathname.startsWith('/admin/')) {
       const rel = url.pathname.slice('/admin/'.length) || 'index.html';
       return serveFile(req, res, ADMIN_DIR, rel);

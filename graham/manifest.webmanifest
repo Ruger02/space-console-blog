@@ -1,0 +1,17 @@
+{
+  "name": "Da Graham",
+  "short_name": "Da Graham",
+  "description": "Posts, friends, comments, likes. That's it.",
+  "id": "/graham/",
+  "start_url": "/graham/",
+  "scope": "/graham/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#050a1f",
+  "theme_color": "#050a1f",
+  "icons": [
+    { "src": "/graham/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/graham/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/graham/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
