@@ -100,6 +100,9 @@ textarea.html{background:var(--panel-lo); color:var(--ink); font-size:13px; resi
 .mod.off{opacity:.45}
 .mod .acts{display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end}
 .mod .btn{padding:5px 10px; font-size:10px}
+.gthumbs{display:flex; gap:6px; margin-top:6px; flex-wrap:wrap}
+.gthumbs img,.gthumbs video{width:84px; height:84px; object-fit:cover; border-radius:4px; background:#000}
+.foot.bad{color:var(--signal)}
 .foot{font-family:var(--f-data); font-size:17px; color:var(--ink-dim)}
 @media (max-width:760px){ .edit-grid{grid-template-columns:minmax(0,1fr)} .post{grid-template-columns:auto minmax(0,1fr)} .post .badge{grid-column:2; justify-self:start} }
 </style>
@@ -134,6 +137,7 @@ textarea.html{background:var(--panel-lo); color:var(--ink); font-size:13px; resi
       <button type="button" data-tab="forum-view" aria-pressed="false">Forum</button>
       <button type="button" data-tab="users-view" aria-pressed="false">Callsigns</button>
       <button type="button" data-tab="scores-view" aria-pressed="false">Leaderboard</button>
+      <button type="button" data-tab="graham-view" aria-pressed="false">Da Graham</button>
     </nav>
 
     <div id="forum-view" class="hidden">
@@ -143,6 +147,14 @@ textarea.html{background:var(--panel-lo); color:var(--ink); font-size:13px; resi
     <div id="users-view" class="hidden">
       <div class="list-head"><h2>Callsigns</h2><span class="foot">Switching a callsign off signs it out and hides it from the leaderboard.</span></div>
       <ul class="posts" id="users-list"></ul>
+    </div>
+    <div id="graham-view" class="hidden">
+      <div class="list-head"><h2>Da Graham</h2><a class="btn ghost" href="/graham/" target="_blank" rel="noopener">Open the app</a></div>
+      <p class="foot" id="g-storage"></p>
+      <div class="list-head" style="margin-top:18px"><h2>Reports</h2><span class="foot">Posts people flagged. Delete the post, or dismiss the report if it's fine.</span></div>
+      <ul class="posts" id="g-reports"></ul>
+      <div class="list-head" style="margin-top:24px"><h2>Latest posts</h2><span class="foot">You can delete any post. Deleting also removes its photos from the drive.</span></div>
+      <ul class="posts" id="g-recent"></ul>
     </div>
     <div id="scores-view" class="hidden">
       <div class="list-head"><h2>Leaderboard scores</h2><span class="foot">Remove any score that looks impossible.</span></div>
@@ -383,14 +395,14 @@ $('#delete').addEventListener('click', async () => {
 });
 
 /* ---------- moderation tabs ---------- */
-const VIEWS = ['list-view', 'forum-view', 'users-view', 'scores-view'];
+const VIEWS = ['list-view', 'forum-view', 'users-view', 'scores-view', 'graham-view'];
 $('#tabs').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-tab]'); if (!b) return;
   if (dirty && !confirm('You have unsaved changes. Leave anyway?')) return;
   dirty = false;
   for (const x of $('#tabs').children) x.setAttribute('aria-pressed', String(x === b));
   for (const v of [...VIEWS, 'edit-view']) $('#' + v).classList.toggle('hidden', v !== b.dataset.tab);
-  ({ 'list-view': loadList, 'forum-view': loadForum, 'users-view': loadUsers, 'scores-view': loadScores })[b.dataset.tab]();
+  ({ 'list-view': loadList, 'forum-view': loadForum, 'users-view': loadUsers, 'scores-view': loadScores, 'graham-view': loadGraham })[b.dataset.tab]();
 });
 const when = (ms) => new Date(ms).toLocaleString([], { dateStyle:'medium', timeStyle:'short' });
 const BOARD_NAMES = { signals:'Signals', workbench:'Workbench', driftwood:'Driftwood', deepend:'Deep End' };
@@ -435,6 +447,37 @@ async function loadScores() {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'btn danger'; b.textContent = 'Remove';
     b.onclick = async () => { if (!confirm('Remove this score?')) return; await call('admin/scores/' + s.id, { method:'DELETE' }); loadScores(); };
     li.querySelector('.acts').appendChild(b);
+  });
+}
+
+const size = (n) => n == null ? '?' : n >= 1e12 ? (n / 1e12).toFixed(1) + ' TB' : n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.round(n / 1e3) + ' KB';
+const thumb = (m) => m.kind === 'video' ? `<video src="${m.src}#t=0.001" muted playsinline preload="metadata"></video>` : `<img src="${m.src}" alt="" loading="lazy">`;
+async function loadGraham() {
+  const d = await call('admin/graham');
+  const s = d.storage;
+  $('#g-storage').className = 'foot' + (s.ok ? '' : ' bad');
+  $('#g-storage').textContent = s.ok
+    ? `${s.posts} posts · photos and videos use ${size(s.bytes)} · ${size(s.free)} free of ${size(s.size)} on the drive (${s.dir})`
+    : `${s.error} Check that the folder exists on the server and that the blog is allowed to write to it.`;
+  const delBtn = (acts, id, after) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn danger'; b.textContent = 'Delete post';
+    b.onclick = async () => { if (!confirm('Delete this post and its photos for good?')) return; await call('admin/graham/posts/' + id, { method:'DELETE' }); after(); };
+    acts.appendChild(b);
+  };
+  rows($('#g-reports'), d.reports, 'No reports. All quiet.', (li, r) => {
+    li.innerHTML = `<span><div class="meta">${esc(r.reporter)} reported a post by ${esc(r.author)} · ${when(r.created_at)}</div>
+      <div class="txt">${r.reason ? '“' + esc(r.reason) + '”' : '<i>No reason given.</i>'}</div>
+      ${r.caption ? `<div class="meta">Caption: ${esc(r.caption)}</div>` : ''}<div class="gthumbs">${r.media.map(thumb).join('')}</div></span><span class="acts"></span>`;
+    const acts = li.querySelector('.acts');
+    delBtn(acts, r.post_id, loadGraham);
+    const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'btn'; ok.textContent = "It's fine";
+    ok.onclick = async () => { await call('admin/graham/reports/' + r.id, { method:'POST', body:'{}' }); loadGraham(); };
+    acts.appendChild(ok);
+  });
+  rows($('#g-recent'), d.recent, 'Nobody has posted yet.', (li, p) => {
+    li.innerHTML = `<span><div class="meta">${esc(p.callsign)} · ${when(p.created_at)}</div>${p.caption ? `<div class="txt">${esc(p.caption)}</div>` : ''}
+      ${p.first ? `<div class="gthumbs">${thumb({ kind: p.kind, src: p.first })}</div>` : ''}</span><span class="acts"></span>`;
+    delBtn(li.querySelector('.acts'), p.id, loadGraham);
   });
 }
 

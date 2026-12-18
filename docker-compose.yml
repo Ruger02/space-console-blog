@@ -11,9 +11,14 @@ services:
       ADMIN_PASSWORD: "CHANGE-ME-pick-a-long-password"
       # Leave empty until Google sign-in is set up.
       GOOGLE_CLIENT_ID: ""
+      # Where Da Graham keeps photos and videos (see the volume below).
+      MEDIA_DIR: /media-drive
     volumes:
       # Posts, accounts, forum and scores live here. Updates never touch it.
       - /DATA/AppData/low-orbit-log:/data
+      # Da Graham photos and videos. Point the left side at a folder on your
+      # external drive (in ZimaOS it looks like /media/<drive name>/...).
+      - /DATA/AppData/low-orbit-log/media:/media-drive
     ports:
       - "8787:8080"   # the blog at http://<zimaos-address>:8787 on your home network (8080 is often taken)
     labels:
