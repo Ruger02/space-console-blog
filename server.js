@@ -109,16 +109,21 @@ const minsFor = (html) => Math.max(1, Math.round(wordsIn(html) / 220));
 function publicPost(p) {
   return {
     id: p.id, stratum: p.stratum, code: p.code, title: p.title,
-    date: p.date.replace(/-/g, '.'), mins: minsFor(p.body), body: p.body, placeholder: false,
+    date: p.date.replace(/-/g, '.'), mins: minsFor(p.body), body: p.body, placeholder: false, at: p.created_at,
   };
 }
+// Same order as the console: sky to sea, then S1, S2 ... S10 (not S1, S10, S2).
+const STRATUM_ORDER = Object.keys(STRATA);
+const codeNum = (code) => parseInt(String(code).slice(1), 10) || 0;
 function publishedPosts() {
-  return db.prepare("SELECT * FROM posts WHERE status = 'published' ORDER BY stratum, code").all().map(publicPost);
+  return db.prepare("SELECT * FROM posts WHERE status = 'published'").all()
+    .sort((a, b) => (STRATUM_ORDER.indexOf(a.stratum) - STRATUM_ORDER.indexOf(b.stratum)) || (codeNum(a.code) - codeNum(b.code)))
+    .map(publicPost);
 }
 function nextCode(stratum) {
   const letter = STRATA[stratum].letter;
   const rows = db.prepare('SELECT code FROM posts WHERE stratum = ?').all(stratum);
-  const max = rows.reduce((m, r) => Math.max(m, parseInt(r.code.slice(1), 10) || 0), 0);
+  const max = rows.reduce((m, r) => Math.max(m, codeNum(r.code)), 0);
   return letter + (max + 1);
 }
 
@@ -201,7 +206,7 @@ function clientIp(req) {
 }
 function send(req, res, status, body, type, extra = {}) {
   let buf = Buffer.isBuffer(body) ? body : Buffer.from(body);
-  const headers = { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', ...extra };
+  const headers = { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', ...extra };
   if (buf.length > 1024 && /\bgzip\b/.test(req.headers['accept-encoding'] || '') && /text|json|javascript|svg/.test(type)) {
     buf = zlib.gzipSync(buf);
     headers['Content-Encoding'] = 'gzip';
@@ -225,17 +230,38 @@ const G = require('./graham.js')({ db, mediaDir: MEDIA_DIR, json, readBody, send
 
 // The console page with the live posts baked in, so it renders exactly like
 // the prototype with no extra loading step. Rebuilt whenever posts change.
+// The extra tags give shared links a title, a blurb and a picture.
+const SITE_URL = (process.env.SITE_URL || 'https://loworbitlog.com').replace(/\/+$/, '');
+const DESCRIPTION = 'A blog built like a rack console. Patch a cable into a jack to read a post.';
 let pageCache = null;
 function consolePage() {
   if (pageCache) return pageCache;
   const html = fs.readFileSync(path.join(SITE_DIR, 'index.html'), 'utf8');
   const data = JSON.stringify(publishedPosts()).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16));
   const inject = `<meta name="viewport" content="width=device-width, initial-scale=1">\n`
+    + `<meta name="description" content="${DESCRIPTION}">\n`
+    + `<meta property="og:title" content="Low Orbit Log">\n<meta property="og:description" content="${DESCRIPTION}">\n`
+    + `<meta property="og:type" content="website">\n<meta property="og:image" content="${SITE_URL}/og.jpg">\n<meta name="twitter:card" content="summary_large_image">\n`
+    + `<meta name="theme-color" content="#050a1f">\n<link rel="icon" href="/favicon.svg" type="image/svg+xml">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">\n`
     + `<script>window.__POSTS__ = ${data};</script>\n`
     + `<script src="/live.js"></script>\n`
     + `<script>try{fetch('/api/hit',{method:'POST',keepalive:true})}catch(e){}</script>\n`;
-  pageCache = inject + html;
+  // Kept ready-zipped with a fingerprint, so repeat visits can get a quick
+  // "not changed" instead of the whole 600 KB page, and the server doesn't
+  // re-zip it for every visitor.
+  const buf = Buffer.from(inject + html);
+  pageCache = { buf, gz: zlib.gzipSync(buf), etag: '"' + crypto.createHash('sha1').update(buf).digest('base64url') + '"' };
   return pageCache;
+}
+function sendConsole(req, res) {
+  const pg = consolePage();
+  const headers = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'ETag': pg.etag, 'Vary': 'Accept-Encoding', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN' };
+  const seen = String(req.headers['if-none-match'] || '').split(',').map((t) => t.trim().replace(/^W\//, ''));
+  if (seen.includes(pg.etag)) { res.writeHead(304, headers); return res.end(); }
+  const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  const body = gz ? pg.gz : pg.buf;
+  res.writeHead(200, { ...headers, ...(gz ? { 'Content-Encoding': 'gzip' } : {}), 'Content-Length': body.length });
+  res.end(req.method === 'HEAD' ? undefined : body);
 }
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json' };
@@ -557,6 +583,9 @@ async function googleRedirect(req, res) {
 }
 
 // ---------- routes ----------
+// A broken %-escape in an address is a bad link, not a server error.
+const decode = (s) => { try { return decodeURIComponent(s); } catch (e) { return null; } };
+
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://local');
@@ -564,7 +593,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/graham/google' && req.method === 'POST') return await googleRedirect(req, res);
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(req, res, 405, 'Method not allowed', 'text/plain');
     if (url.pathname === '/' || url.pathname === '/index.html') {
-      return send(req, res, 200, consolePage(), 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache' });
+      return sendConsole(req, res);
     }
     if (url.pathname === '/admin') { res.writeHead(301, { Location: '/admin/' }); return res.end(); }
     if (url.pathname === '/graham') { res.writeHead(301, { Location: '/graham/' }); return res.end(); }
@@ -575,14 +604,16 @@ const server = http.createServer(async (req, res) => {
         return fs.readFile(path.join(APP_DIR, rel || 'index.html'), (err, buf) => err ? send(req, res, 404, 'Not found', 'text/plain')
           : send(req, res, 200, buf, TYPES[path.extname(rel || 'index.html')], { 'Cache-Control': 'no-cache' }));
       }
-      return serveFile(req, res, APP_DIR, decodeURIComponent(rel));
+      const file = decode(rel);
+      return file == null ? send(req, res, 400, 'Bad address', 'text/plain') : serveFile(req, res, APP_DIR, file);
     }
     if (url.pathname.startsWith('/media/')) return G.serveMedia(req, res, url.pathname.slice('/media/'.length));
     if (url.pathname.startsWith('/admin/')) {
       const rel = url.pathname.slice('/admin/'.length) || 'index.html';
       return serveFile(req, res, ADMIN_DIR, rel);
     }
-    return serveFile(req, res, SITE_DIR, decodeURIComponent(url.pathname.slice(1)));
+    const file = decode(url.pathname.slice(1));
+    return file == null ? send(req, res, 400, 'Bad address', 'text/plain') : serveFile(req, res, SITE_DIR, file);
   } catch (e) {
     console.error(e);
     if (!res.headersSent) send(req, res, 500, 'Server error', 'text/plain');
