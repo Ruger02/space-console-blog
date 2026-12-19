@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#172f7c"/><stop offset="1" stop-color="#050a1f"/></linearGradient>
+<clipPath id="planet"><circle cx="32" cy="32" r="15"/></clipPath>
+</defs>
+<rect width="64" height="64" rx="14" fill="url(#bg)"/>
+<path d="M7.27 40.03 A26 8 -18 0 1 56.73 23.97" fill="none" stroke="#f4c21b" stroke-width="3.2" stroke-linecap="round"/>
+<g clip-path="url(#planet)">
+<rect x="17" y="17" width="30" height="11" fill="#ff7b1c"/>
+<rect x="17" y="28" width="30" height="8" fill="#e3261e"/>
+<rect x="17" y="36" width="30" height="11" fill="#0c1d5e"/>
+</g>
+<circle cx="32" cy="32" r="15" fill="none" stroke="#050a1f" stroke-width="1.5"/>
+<path d="M56.73 23.97 A26 8 -18 0 1 7.27 40.03" fill="none" stroke="#f4c21b" stroke-width="3.2" stroke-linecap="round"/>
+</svg>

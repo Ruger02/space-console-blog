@@ -104,19 +104,25 @@
     };
     if (googleId) googleButton();
   }
+  // Google's script loads once; switching between "Sign in" and "New callsign" just redraws the button.
+  let gsi = null;
   function googleButton() {
-    const s = document.createElement('script');
-    s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
-    s.onload = () => {
-      // Installed apps can't use Google's pop-up, so they sign in by a full-page trip to Google and back.
-      const cfg = standalone
-        ? { client_id: googleId, ux_mode: 'redirect', login_uri: location.origin + '/graham/google' }
-        : { client_id: googleId, callback: (r) => googleDone(r.credential) };
-      google.accounts.id.initialize(cfg);
-      const box = $('#gbtn'); if (box) google.accounts.id.renderButton(box, { theme: 'filled_black', size: 'large', text: 'continue_with', shape: 'rectangular', width: 300 });
-    };
-    s.onerror = () => { const box = $('#gbtn'); if (box) box.textContent = 'Google sign-in could not load.'; };
-    document.head.appendChild(s);
+    if (!gsi) gsi = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+      s.onload = () => {
+        // Installed apps can't use Google's pop-up, so they sign in by a full-page trip to Google and back.
+        const cfg = standalone
+          ? { client_id: googleId, ux_mode: 'redirect', login_uri: location.origin + '/graham/google' }
+          : { client_id: googleId, callback: (r) => googleDone(r.credential) };
+        google.accounts.id.initialize(cfg);
+        resolve();
+      };
+      s.onerror = () => { gsi = null; reject(); };
+      document.head.appendChild(s);
+    });
+    gsi.then(() => { const box = $('#gbtn'); if (box) google.accounts.id.renderButton(box, { theme: 'filled_black', size: 'large', text: 'continue_with', shape: 'rectangular', width: 300 }); })
+      .catch(() => { const box = $('#gbtn'); if (box) box.textContent = 'Google sign-in could not load.'; });
   }
   let pendingCredential = null;
   async function googleDone(credential, callsign) {
@@ -155,7 +161,8 @@
       <header><a class="who" href="#/u/${encodeURIComponent(p.by)}">${avatar(p.by)}<span>${esc(p.by)}</span></a><time>${ago(p.at)}</time><button class="more" type="button" data-act="menu" aria-label="More">⋯</button></header>
       <div class="media" style="aspect-ratio:${ratio}">
         <div class="slides">${slides}</div>
-        ${n > 1 ? `<div class="dots">${p.media.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div><span class="count">1/${n}</span>` : ''}
+        ${n > 1 ? `<div class="dots">${p.media.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div><span class="count">1/${n}</span>
+        <button class="step prev" type="button" data-act="prev" aria-label="Previous photo" hidden>‹</button><button class="step next" type="button" data-act="next" aria-label="Next photo">›</button>` : ''}
         ${p.media.some((m) => m.kind === 'video') ? `<button class="sound${first.kind === 'video' ? '' : ' hidden'}" type="button" data-act="sound" aria-label="Sound">${ICON.muted}</button>` : ''}
       </div>
       <div class="acts"><button class="like${p.liked ? ' on' : ''}" type="button" data-act="like" aria-label="Like">${p.liked ? ICON.heartOn : ICON.heart}</button><button type="button" data-act="comment" aria-label="Comment">${ICON.comment}</button></div>
@@ -176,10 +183,12 @@
   function wire(el) {
     el.dataset.wired = '1';
     const slides = $('.slides', el), dots = el.querySelectorAll('.dots i'), count = $('.count', el), sound = $('.sound', el);
+    const prev = $('.step.prev', el), next = $('.step.next', el);
     slides.addEventListener('scroll', () => {
       const i = Math.round(slides.scrollLeft / slides.clientWidth);
       dots.forEach((d, j) => d.classList.toggle('on', i === j));
       if (count) count.textContent = `${i + 1}/${dots.length}`;
+      if (prev) { prev.hidden = i <= 0; next.hidden = i >= dots.length - 1; }
       const cur = slides.children[i];
       if (sound) sound.classList.toggle('hidden', !(cur && cur.tagName === 'VIDEO'));
       for (const v of slides.querySelectorAll('video')) if (v !== cur) v.pause(); else if (visible.has(el)) v.play().catch(() => {});
@@ -207,6 +216,8 @@
     observer.observe(el);
   }
   function replacePost(el, p, full) {
+    // The server sends every comment back; feed cards show only the last two, like on first load.
+    if (!full) p = { ...p, comments: p.comments.slice(-2) };
     posts.set(String(p.id), p);
     const box = document.createElement('div'); box.innerHTML = postHTML(p, full);
     const fresh = box.firstElementChild;
@@ -238,6 +249,7 @@
     const act = b.dataset.act;
     if (act === 'like') like(el);
     if (act === 'comment') $('.addc input', el).focus();
+    if (act === 'prev' || act === 'next') { const s = $('.slides', el); s.scrollBy({ left: (act === 'next' ? 1 : -1) * s.clientWidth, behavior: 'smooth' }); }
     if (act === 'sound') {
       const slides = $('.slides', el), v = slides.children[Math.round(slides.scrollLeft / slides.clientWidth)];
       if (v && v.tagName === 'VIDEO') { v.muted = !v.muted; b.innerHTML = v.muted ? ICON.muted : ICON.sound; if (!v.muted) v.play().catch(() => {}); }
@@ -326,6 +338,17 @@
     if (spin && !done) new IntersectionObserver((en, obs) => { if (g !== gen) return obs.disconnect(); if (en[0].isIntersecting) more(); }, { rootMargin: '600px' }).observe(spin);
   }
 
+  // Installed apps on iPhone have no back button, so pages you drill into get one.
+  // The trail remembers the pages visited inside the app, so Back never leaves Da Graham.
+  const trail = [location.hash];
+  addEventListener('hashchange', () => {
+    if (trail.length > 1 && trail[trail.length - 2] === location.hash) trail.pop(); else trail.push(location.hash);
+  });
+  const backLink = () => `<button type="button" class="back" id="back">‹ Back</button>`;
+  function wireBack() {
+    const b = $('#back');
+    if (b) b.onclick = () => { if (trail.length > 1) history.back(); else location.hash = '#/'; };
+  }
   async function onePost(id, keepScroll) {
     const g = gen, y = scrollY;
     if (!keepScroll) view.innerHTML = '<span class="spin"></span>';
@@ -333,10 +356,11 @@
       const p = await api('graham/posts/' + encodeURIComponent(id));
       if (g !== gen) return;
       stopVideos();
-      view.innerHTML = '<div class="full" id="list"></div>';
+      view.innerHTML = backLink() + '<div class="full" id="list"></div>';
+      wireBack();
       drawPosts([p], $('#list'), true);
       if (keepScroll) scrollTo(0, y);
-    } catch (err) { if (g === gen) view.innerHTML = `<div class="empty"><h2>Can't open that post</h2><p>${esc(err.message)}</p></div>`; }
+    } catch (err) { if (g === gen) { view.innerHTML = `${backLink()}<div class="empty"><h2>Can't open that post</h2><p>${esc(err.message)}</p></div>`; wireBack(); } }
   }
 
   // ---------- new post ----------
@@ -464,16 +488,19 @@
         } catch (err) { toast(err.message); }
       }, 250);
     };
+    await friendList(g);
+  }
+  async function friendList(g) {
     try {
       const d = await api('graham/friends');
-      if (g !== gen) return;
+      if (g !== gen || !$('#flist')) return;
       $('#flist').innerHTML = `
         ${d.incoming.length ? `<div class="sect">Friend requests</div><ul class="people card">${d.incoming.map((c) => personRow(c, 'incoming')).join('')}</ul>` : ''}
         <div class="sect">Friends</div>
         ${d.friends.length ? `<ul class="people card">${d.friends.map((c) => personRow(c, 'friends')).join('')}</ul>` : '<p class="muted" style="font-size:14px">No friends yet. Search for someone\'s callsign above. When they accept, you see each other\'s posts.</p>'}
         ${d.sent.length ? `<div class="sect">Waiting on them</div><ul class="people card">${d.sent.map((c) => personRow(c, 'sent')).join('')}</ul>` : ''}
         <p class="muted" style="font-size:12px; margin-top:24px">Friends are mutual and only you see your list. No follower counts here.</p>`;
-    } catch (err) { if (g === gen) $('#flist').innerHTML = `<p class="empty">${esc(err.message)}</p>`; }
+    } catch (err) { if (g === gen && $('#flist')) $('#flist').innerHTML = `<p class="empty">${esc(err.message)}</p>`; }
   }
   view.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-f]'); if (!b) return;
@@ -486,6 +513,7 @@
       if (holder) holder.innerHTML = relBtns(who, r.relation);
       if (action === 'accept') toast(`You and ${who} are friends now.`);
       if (location.hash.startsWith('#/u/') || location.hash === '#/me') route();
+      else if ($('#flist')) friendList(gen); // keep the lists below the search box up to date
     } catch (err) { toast(err.message); b.disabled = false; }
   });
 
@@ -497,24 +525,45 @@
       const d = await api('graham/people/' + encodeURIComponent(callsign));
       if (g !== gen) return;
       const mine = d.relation === 'me';
-      view.innerHTML = `<div class="prof">${avatar(d.callsign, true)}<div><h1>${esc(d.callsign)}</h1>
+      view.innerHTML = `${mine ? '' : backLink()}<div class="prof">${avatar(d.callsign, true)}<div><h1>${esc(d.callsign)}</h1>
         <div class="row">${mine ? '<button class="btn small ghost" id="signout">Sign out</button>' : relBtns(d.callsign, d.relation)}</div></div></div>
         <div id="pgrid"></div>`;
+      wireBack();
       if (mine) $('#signout').onclick = async () => { await api('account/logout', 'POST').catch(() => {}); me = null; location.hash = '#/'; route(); };
       const box = $('#pgrid');
+      const tile = (p) => {
+        const m = p.media[0];
+        if (!m) return '';
+        const thumb = m.kind === 'video' ? `<video src="${m.src}#t=0.001" muted playsinline preload="metadata"></video>` : `<img src="${m.src}" alt="" loading="lazy">`;
+        const badge = p.media.length > 1 ? ICON.stack : m.kind === 'video' ? ICON.play : '';
+        return `<a href="#/p/${p.id}">${thumb}${badge ? `<span class="badge">${badge}</span>` : ''}</a>`;
+      };
       if (!d.posts) {
         box.innerHTML = `<div class="empty"><h2>Friends only</h2><p>${d.relation === 'incoming' ? `${esc(d.callsign)} wants to be friends. Accept to see each other's posts.` : d.relation === 'sent' ? 'Request sent. Once they accept, their posts show up here and in your feed.' : `Add ${esc(d.callsign)} as a friend to see their posts.`}</p></div>`;
       } else if (!d.posts.length) {
         box.innerHTML = `<div class="empty"><p>${mine ? 'You haven\'t posted yet.' : 'No posts yet.'}</p>${mine ? '<a class="btn" href="#/new">Post something</a>' : ''}</div>`;
       } else {
-        box.innerHTML = `<div class="grid">${d.posts.map((p) => {
-          const m = p.media[0];
-          const thumb = m.kind === 'video' ? `<video src="${m.src}#t=0.001" muted playsinline preload="metadata"></video>` : `<img src="${m.src}" alt="" loading="lazy">`;
-          const badge = p.media.length > 1 ? ICON.stack : m.kind === 'video' ? ICON.play : '';
-          return `<a href="#/p/${p.id}">${thumb}${badge ? `<span class="badge">${badge}</span>` : ''}</a>`;
-        }).join('')}</div>`;
+        box.innerHTML = `<div class="grid">${d.posts.map(tile).join('')}</div>`;
+        // Older posts load in pages, with a button at the end of the grid.
+        let more = d.more, last = d.posts[d.posts.length - 1].id;
+        const addMore = () => {
+          if (!more) return;
+          box.insertAdjacentHTML('beforeend', '<button class="btn ghost more-posts" type="button" id="pmore">Show older posts</button>');
+          $('#pmore').onclick = async (e) => {
+            e.target.disabled = true;
+            try {
+              const n = await api('graham/people/' + encodeURIComponent(callsign) + '?before=' + last);
+              if (g !== gen) return;
+              e.target.remove();
+              $('.grid', box).insertAdjacentHTML('beforeend', n.posts.map(tile).join(''));
+              if (n.posts.length) last = n.posts[n.posts.length - 1].id;
+              more = n.more && n.posts.length > 0; addMore();
+            } catch (err) { toast(err.message); e.target.disabled = false; }
+          };
+        };
+        addMore();
       }
-    } catch (err) { if (g === gen) view.innerHTML = `<div class="empty"><h2>Not found</h2><p>${esc(err.message)}</p></div>`; }
+    } catch (err) { if (g === gen) { view.innerHTML = `${backLink()}<div class="empty"><h2>Not found</h2><p>${esc(err.message)}</p></div>`; wireBack(); } }
   }
 
   // ---------- "add to home screen" hint ----------

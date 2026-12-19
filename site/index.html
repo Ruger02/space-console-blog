@@ -647,6 +647,25 @@ body.reading *, body.gaming *{animation-play-state:paused !important; transition
   .bracket{transition:none}
 }
 
+/* ---------- Da Graham key (live site only, added by tools/import-prototype.js) ---------- */
+.gkey{position:relative; z-index:2; display:flex; align-items:center; gap:10px; color:inherit; text-decoration:none; -webkit-tap-highlight-color:transparent}
+.gkey-cap{position:relative; display:flex; align-items:center; gap:9px; padding:11px 15px 12px; font-family:var(--f-display); font-size:11px; letter-spacing:.12em; text-transform:uppercase; white-space:nowrap; transition:transform .08s, box-shadow .08s, background .15s, color .15s}
+.gkey-cap .led{width:8px; height:8px; border-radius:50%; flex:none}
+body[data-mode="hw"] .gkey-cap{color:#2b1a00; border-radius:5px; text-shadow:0 1px 0 rgba(255,244,200,.55);
+  background:radial-gradient(circle, rgba(120,72,0,.38) 0 1.3px, transparent 1.9px) 7px 4px/12px 9px repeat-x,
+    radial-gradient(circle, rgba(120,72,0,.38) 0 1.3px, transparent 1.9px) 7px calc(100% - 3px)/12px 9px repeat-x,
+    radial-gradient(ellipse 90% 70% at 50% 30%, rgba(255,250,222,.85), transparent 66%),
+    linear-gradient(180deg,#ffe8a0 0%,#f7cd42 38%,#e2a915 74%,#bd8709 100%);
+  box-shadow:inset 0 1px 0 #fff6d2, inset 0 -3px 0 rgba(120,70,0,.35), inset 2px 0 0 rgba(255,255,255,.35), inset -2px 0 0 rgba(120,70,0,.22), 0 1px 0 #8c6508, 0 4px 0 #6b4c05, 0 5px 0 #241802, 0 10px 12px rgba(0,0,0,.6)}
+body[data-mode="hw"] .gkey:hover .gkey-cap .led, body[data-mode="hw"] .gkey:focus-visible .gkey-cap .led, body[data-mode="hw"] .gkey:active .gkey-cap .led{background:radial-gradient(circle at 35% 30%, #fff 0 1px, var(--led) 3px, #6a0c06) !important; box-shadow:0 0 0 1px #000, 0 0 8px var(--led) !important}
+body[data-mode="hw"] .gkey:active .gkey-cap{transform:translateY(4px);
+  box-shadow:inset 0 1px 0 #fff6d2, inset 0 -1px 0 rgba(120,70,0,.35), inset 0 2px 5px rgba(0,0,0,.15), 0 1px 0 #241802, 0 3px 5px rgba(0,0,0,.5)}
+body[data-mode="wire"] .gkey-cap{color:var(--line); border:1px solid var(--line); background:transparent}
+body[data-mode="wire"] .gkey-cap .led{border-radius:0; border:1px solid var(--ink-dim)}
+body[data-mode="wire"] .gkey:hover .gkey-cap, body[data-mode="wire"] .gkey:focus-visible .gkey-cap{background:var(--line); color:var(--void)}
+body[data-mode="wire"] .gkey:hover .gkey-cap .led, body[data-mode="wire"] .gkey:focus-visible .gkey-cap .led{border-color:var(--void); background:var(--void)}
+body[data-mode="wire"] .gkey:active .gkey-cap{transform:translateY(2px)}
+
 /* ---------- responsive ---------- */
 @media (max-width:1100px){
   .console{grid-template-columns:minmax(230px,300px) minmax(0,1fr); grid-template-areas:"head head" "shaft bay" "reader reader" "deck deck"}
@@ -684,6 +703,10 @@ body.reading *, body.gaming *{animation-play-state:paused !important; transition
         <span class="dock-led"></span><div class="dock-bay" id="dock-bay-sub"></div>
         <span class="dock-cap"><b>Under da sea</b>tube 02</span>
       </div>
+      <a class="gkey" href="/graham/" aria-label="Da Graham: the photo feed for members">
+        <span class="gkey-cap"><span class="led"></span>Da Graham</span>
+        <span class="dock-cap"><b>Photo feed</b>friends only</span>
+      </a>
       </div>
       <div class="cells" aria-label="Console status">
         <div class="cell"><div class="leds" aria-hidden="true"><i></i><i></i><i></i></div></div>
@@ -838,8 +861,8 @@ body.reading *, body.gaming *{animation-play-state:paused !important; transition
   </div>
 
   <div class="foot">
-    <span><b>PROTOTYPE</b> Posts and the blog name are stand-ins.</span>
-    <span>Readouts only show real things from your own visit. Visitor counts stay off until there is a real feed.</span>
+    <span><b>LOW ORBIT LOG</b> Patch a cable into any jack to read a post.</span>
+    <span>Readouts only show your own visit. The visitor scope counts visits, not who made them.</span>
   </div>
 </div>
 <div class="game" id="game" hidden role="dialog" aria-modal="true" aria-labelledby="game-title">
@@ -1007,6 +1030,7 @@ body.dataset.mode = state.mode;
 body.dataset.palette = PAL_IDS[state.palette] || 'sol';
 
 /* ---------- build patch bay ---------- */
+const escTitle = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
 const bay = $('#bay-rows');
 STRATA.forEach(s => {
   const row = document.createElement('div');
@@ -1016,7 +1040,7 @@ STRATA.forEach(s => {
   POSTS.filter(p => p.stratum === s.id).forEach(p => {
     const cell = document.createElement('div');
     cell.className = 'jack-cell'; cell.dataset.post = p.id;
-    cell.innerHTML = `<button class="jack" type="button" data-kind="post" data-post="${p.id}" aria-label="Patch the receiver to: ${p.title}"><span class="led"></span></button><span class="jack-cap"><em>${p.code}</em>${p.title}</span>`;
+    cell.innerHTML = `<button class="jack" type="button" data-kind="post" data-post="${p.id}" aria-label="Patch the receiver to: ${escTitle(p.title)}"><span class="led"></span></button><span class="jack-cap"><em>${p.code}</em>${escTitle(p.title)}</span>`;
     jacks.appendChild(cell);
   });
   bay.appendChild(row);
@@ -2573,11 +2597,11 @@ function openGame(type){
   gLast = performance.now(); requestAnimationFrame(gameFrame);
 }
 function closeGame(){ game = null; gameEl.hidden = true; body.classList.remove('gaming'); dirty = true; Object.keys(input).forEach(k => input[k] = k === 'last' ? null : false); }
-function startRun(){ newRun(game.type, 'play'); }
+function startRun(){ if (game.state === 'over' && performance.now() - (game.overAt || 0) < 900) return; newRun(game.type, 'play'); }
 function loseLife(){
   game.lives--; game.inv = 1.6;
   if (game.lives <= 0){
-    game.state = 'over';
+    game.state = 'over'; game.overAt = performance.now();
     if (window.__LIVE__) window.__LIVE__.gameOver(game.type, Math.floor(game.score), gameMsg);
     store.set('best-' + game.type, Math.max(bestOf(game.type), Math.floor(game.score)));
     gameMsg();
@@ -3225,7 +3249,7 @@ function renderOW(){ if (window.__LIVE__) window.__LIVE__.rerender = renderOW;
   $('#ow-blurb').textContent = b.blurb;
   $('#ow-board-name').textContent = b.name.toUpperCase() + ' · ' + b.freq;
   const list = allThreads().filter(t => t.board === ow.board);
-  $('#ow-count').textContent = list.length + ' threads';
+  $('#ow-count').textContent = list.length + (list.length === 1 ? ' thread' : ' threads');
   $('#ow-list').innerHTML = list.length ? list.map(t => {
     const n = t.msgs.length - 1, bars = Math.min(5, n + 1);
     return `<button type="button" class="ow-thread" data-thread="${t.id}" aria-current="${ow.thread === t.id}">${glyph(t.by)}<span><span class="t">${esc(t.title)}</span><span class="m"><em>${esc(t.by)}</em> · ${t.when} · ${n} ${n === 1 ? 'reply' : 'replies'}</span></span><span class="bars" aria-hidden="true">${[0,1,2,3,4].map(i => `<i class="${i < bars ? 'on' : ''}"></i>`).join('')}</span></button>`;
@@ -5469,7 +5493,7 @@ function usLoop(now){
     try { sea.render(v); } catch(e){ seaFail(e); }
   } else drawStill(L);
   if (US.still){ const subLit = Math.max(0, 1 - Math.hypot(F.x - sc.x, F.y - sc.y)/(sw*1.3)), b = Math.round((.2 + .8*subLit*flick)*50)/50; if (b !== US.subB){ US.subB = b; usSub.style.filter = `brightness(${b})`; } }
-  drawFx(t, F, fs, flick, on, subM, g3);
+  drawSeaFx(t, F, fs, flick, on, subM, g3);
   if (!sonarEl.hidden) sonarFrame(t);
   // keep the frame rate up: drop resolution when slow, raise it when there is room
   US.ft.push(dt); if (US.ft.length > 40) US.ft.shift();
@@ -5615,7 +5639,7 @@ function stepParts(dt, t){
   US.puffs = US.puffs.filter(b => b.age < b.life);
   US.pn = n;
 }
-function drawFx(t, F, fs, flick, on, subM, g3){
+function drawSeaFx(t, F, fs, flick, on, subM, g3){
   const v = US.v, dpr = fxCv.width/v.cssW;
   fx.setTransform(dpr, 0, 0, dpr, 0, 0); fx.clearRect(0, 0, v.cssW, v.cssH);
   fx.save(); fx.globalCompositeOperation = 'lighter';
@@ -5915,7 +5939,7 @@ sizeShaft(); sizeScope();
 setMode(state.mode);
 updateBlue();
 const fromHash = (location.hash || '').slice(1);
-selectPost(POSTS.some(p => p.id === fromHash) ? fromHash : 's1', { silentHash:true });
+selectPost(POSTS.some(p => p.id === fromHash) ? fromHash : POSTS.some(p => p.id === 's1') ? 's1' : POSTS.reduce((a, b) => (b.date > a.date || (b.date === a.date && (b.at || 0) > (a.at || 0))) ? b : a).id, { silentHash:true });
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (POSTS.some(p => p.id === h) && (!state.post || state.post.id !== h)) selectPost(h); });
 requestAnimationFrame(frame);
 })();

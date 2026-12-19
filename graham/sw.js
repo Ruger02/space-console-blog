@@ -1,8 +1,8 @@
 // Da Graham's service worker: lets phones install the app and opens it
 // instantly. Only the app's own files are cached; posts, photos and accounts
 // always come fresh from the server.
-const CACHE = 'da-graham-v1';
-const SHELL = ['/graham/', '/graham/app.js?v=1', '/graham/icon-192.png', '/graham/icon.svg'];
+const CACHE = 'da-graham-v2';
+const SHELL = ['/graham/', '/graham/app.js?v=2', '/graham/icon-192.png', '/graham/icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

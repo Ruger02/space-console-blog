@@ -27,7 +27,12 @@ node tools/import-prototype.js path/to/space-console-blog.html
 
 This copies the prototype and applies a few small patches: real posts instead
 of placeholders, empty layers don't crash, and hook points where `live.js`
-plugs in the forum, leaderboard and visitor graph. If a design change breaks a patch, the script stops and says which.
+plugs in the forum, leaderboard and visitor graph. It also adds things that only
+the live site has: the gold DA GRAHAM key next to the docking tubes, and a few
+fixes (the mini-games' and the seabed's effect functions shared a name, which
+froze games opened from the console). If a design change breaks a patch, the
+script stops and says which. The server keeps the page in memory, so restart it
+after an import.
 
 ## Run it locally
 
@@ -43,6 +48,7 @@ Then open http://localhost:8080 and http://localhost:8080/admin.
 - `GOOGLE_CLIENT_ID`: turns on "Continue with Google". Leave empty to hide it.
 - `PORT` (8080), `DATA_DIR` (/data).
 - `MEDIA_DIR`: where Da Graham keeps photos and videos (default `/data/media`). Point it at a volume on a big drive.
+- `SITE_URL` (https://loworbitlog.com): used for the picture in link previews (`site/og.jpg`).
 
 ## Da Graham
 
